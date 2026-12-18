@@ -1,8 +1,18 @@
 # WEVORA Progress
 
-最終更新: 2026-11-02
+最終更新: 2026-12-19（Bind開発ブランチ、main統合前）
 
-現在フェーズ: Solo Arenaをmainへ統合済み。魔法の「編む → 構える → 放つ」を分離する操作改善。
+現在フェーズ: Solo Arena・編む/構える/放つ操作を統合済みのmainを基点とし、Combat Alpha / BindのDraft実装を進行。Windows検証・統合未実施。
+
+## 2026-12-19 Combat Alpha / Bind — Draft branch
+
+- Base: `472d8cd0af00cdd78104c08429efffe24d5a746c`。開発ブランチ `feat/combat-alpha-special-bind`。main直接変更禁止。
+- Fキー用の独立Special Component、二重射線による捕捉、単体自発移動停止2秒、成功後CT8秒、射程2500cm、カメラ半角4度。ボス耐性はWave.bBossで設定。
+- 敵の攻撃・HP・燃焼・Wind外力・局所反応、通常魔法、飛行/Manaは既存経路を維持。Playground往復移動にも対応し、HUDと既存素材による仮拘束VFXを追加。
+- 新規Automationコード13件（WEVORA.Special.*）。既存ソース・テストを削除していない。詳細: `Docs/SpecialSpellAndAimingDesign.md`。
+- **実機未検証**: Phase 0のmain UEビルド・全Automation・Blueprint入力/compile・Package・PIE、およびブランチ上の同検証・人間の操作/面白さ確認は未実行。ソース静的確認と実行検証は分離。
+- VM独立レビュー、隔離Windows cloneでbase/head比較、実機での命中比較を経てから統合判断。Solo Alpha 0.2、Water、追加Special、マルチは保留。
+
 
 ## 2026-11-02 魔法操作 — Eで編む / E解放で保持 / LMBで発射
 

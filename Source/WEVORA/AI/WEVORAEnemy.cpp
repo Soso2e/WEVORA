@@ -64,12 +64,35 @@ AWEVORAEnemy::AWEVORAEnemy()
 		if (Glow.Succeeded()) { Flame->SetMaterial(0, Glow.Object); }
 		BurningFlames.Add(Flame);
 	}
+	// Runtime-only gold markers: distinct from Fire/Wind and boss telegraphs.
+	BindLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("BindLight"));
+	BindLight->SetupAttachment(Collision);
+	BindLight->SetLightColor(FLinearColor(1.0f, 0.78f, 0.32f));
+	BindLight->SetAttenuationRadius(240.0f);
+	BindLight->SetCastShadows(false);
+	BindLight->SetVisibility(false);
+	for (int32 Index = 0; Index < 6; ++Index)
+	{
+		UStaticMeshComponent* Marker = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("BindMarker%d"), Index));
+		Marker->SetupAttachment(Collision);
+		Marker->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Marker->SetCastShadow(false);
+		Marker->SetVisibility(false);
+		const float Angle = Index * PI / 3.0f;
+		Marker->SetRelativeLocation(FVector(FMath::Cos(Angle) * 70, FMath::Sin(Angle) * 70, 0));
+		Marker->SetRelativeScale3D(FVector(0.13f));
+		if (Sphere.Succeeded()) { Marker->SetStaticMesh(Sphere.Object); }
+		if (Glow.Succeeded()) { Marker->SetMaterial(0, Glow.Object); }
+		BindMarkers.Add(Marker);
+	}
 	ProjectileClass = AWEVORAEnemyProjectile::StaticClass();
 }
 
 void AWEVORAEnemy::BeginPlay()
 {
 	Super::BeginPlay();
+	HealthComponent->OnDeath.AddUniqueDynamic(this, &ThisClass::ClearMovementBind);
+	HealthComponent->OnReset.AddUniqueDynamic(this, &ThisClass::ClearMovementBind);
 	if (GetNetMode() == NM_DedicatedServer) { return; }
 	// Reuse the project's glow material; no new shader or Niagara assets are required.
 	if (!BurningFlames.IsEmpty())
@@ -87,7 +110,93 @@ void AWEVORAEnemy::BeginPlay()
 			for (UStaticMeshComponent* Flame : BurningFlames) { Flame->SetMaterial(0, Glow); }
 		}
 	}
+	if (!BindMarkers.IsEmpty())
+	{
+		if (UMaterialInstanceDynamic* Material = BindMarkers[0]->CreateDynamicMaterialInstance(0))
+		{
+			TArray<FMaterialParameterInfo> Parameters;
+			TArray<FGuid> IDs;
+			Material->GetAllVectorParameterInfo(Parameters, IDs);
+			for (const FMaterialParameterInfo& Parameter : Parameters)
+			{
+				Material->SetVectorParameterValue(Parameter.Name, FLinearColor(2.5f, 1.8f, 0.5f));
+			}
+			for (UStaticMeshComponent* Marker : BindMarkers) { Marker->SetMaterial(0, Material); }
+		}
+	}
 	UpdateBurningVisual();
+}
+
+void AWEVORAEnemy::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	HealthComponent->OnDeath.RemoveDynamic(this, &ThisClass::ClearMovementBind);
+	HealthComponent->OnReset.RemoveDynamic(this, &ThisClass::ClearMovementBind);
+	ClearMovementBind();
+	Super::EndPlay(EndPlayReason);
+}
+
+float AWEVORAEnemy::GetBindRemaining() const
+{
+	return GetWorld() && BindSource.IsValid() && HealthComponent->IsAlive()
+		? static_cast<float>(FMath::Max(0.0, BindUntil - GetWorld()->GetTimeSeconds())) : 0.0f;
+}
+
+bool AWEVORAEnemy::IsMovementBound() const
+{
+	return GetBindRemaining() > 0.0f;
+}
+
+float AWEVORAEnemy::GetUnboundMovementDelta(float DeltaSeconds) const
+{
+	if (IsMovementBound()) { return 0.0f; }
+	return GetWorld() && BindUntil > 0.0 && BindSource.IsValid()
+		? static_cast<float>(FMath::Clamp(GetWorld()->GetTimeSeconds() - BindUntil, 0.0, static_cast<double>(DeltaSeconds)))
+		: DeltaSeconds;
+}
+
+bool AWEVORAEnemy::TryBindMovement(AActor* Source, float Seconds)
+{
+	if (!HasAuthority() || !GetWorld() || !IsValid(Source) || Source->GetWorld() != GetWorld()
+		|| Source == this || bBindImmune || !HealthComponent->IsAlive() || IsHidden()
+		|| !GetActorEnableCollision() || IsMovementBound() || !FMath::IsFinite(Seconds) || Seconds <= 0.0f) { return false; }
+	BindSource = Source;
+	BindStarted = GetWorld()->GetTimeSeconds();
+	BindUntil = BindStarted + static_cast<double>(Seconds);
+	Movement->MaxSpeed = 0.0f;
+	StopSelfMovement();
+	UpdateBindVisual();
+	return true;
+}
+
+void AWEVORAEnemy::ReleaseBindMovement(const AActor* Source)
+{
+	if (BindSource.Get() == Source) { ClearMovementBind(); }
+}
+
+void AWEVORAEnemy::ClearMovementBind()
+{
+	if (BindUntil > 0.0) { Movement->MaxSpeed = FMath::Max(0.0f, MoveSpeed); }
+	BindSource.Reset();
+	BindUntil = BindStarted = 0.0;
+	UpdateBindVisual();
+}
+
+void AWEVORAEnemy::StopSelfMovement()
+{
+	Movement->StopMovementImmediately();
+	ConsumeMovementInputVector();
+}
+
+void AWEVORAEnemy::UpdateBindVisual()
+{
+	const bool bActive = GetNetMode() != NM_DedicatedServer && IsMovementBound();
+	BindLight->SetVisibility(bActive);
+	for (UStaticMeshComponent* Marker : BindMarkers) { Marker->SetVisibility(bActive); }
+	if (bActive)
+	{
+		const float Flash = 1.0f - FMath::Clamp(static_cast<float>(GetWorld()->GetTimeSeconds() - BindStarted) / 0.18f, 0.0f, 1.0f);
+		BindLight->SetIntensity(850.0f + 2000.0f * Flash);
+	}
 }
 
 void AWEVORAEnemy::UpdateBurningVisual()
@@ -138,6 +247,7 @@ void AWEVORAEnemy::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	UpdateBurningVisual();
+	UpdateBindVisual();
 	if (!HasAuthority() || !HealthComponent->IsAlive()) { return; }
 	// Yield steering and attacks to swept reaction displacement; resume normal AI afterward.
 	if (SpellReactionComponent->IsDisplaced())
@@ -147,7 +257,9 @@ void AWEVORAEnemy::Tick(float DeltaSeconds)
 		SetWindupVisual(false);
 		return;
 	}
-	Movement->MaxSpeed = FMath::Max(0.0f, MoveSpeed);
+	const bool bBound = IsMovementBound();
+	Movement->MaxSpeed = bBound ? 0.0f : FMath::Max(0.0f, MoveSpeed);
+	if (bBound) { StopSelfMovement(); }
 	if (GetRecoveryRemaining() > 0) { Movement->StopMovementImmediately(); ConsumeMovementInputVector(); return; }
 	if (!IsValidTarget(Target) || !CanSeeTarget())
 	{
@@ -179,7 +291,7 @@ void AWEVORAEnemy::Tick(float DeltaSeconds)
 		return;
 	}
 	const float DesiredDistance = FMath::Min(FMath::Max(0.0f, PreferredDistance), FMath::Max(0.0f, AttackRange));
-	if (Distance > DesiredDistance + 50.0f) { AddMovementInput(Offset.GetSafeNormal()); }
+	if (!bBound && Distance > DesiredDistance + 50.0f) { AddMovementInput(Offset.GetSafeNormal()); }
 	else { Movement->StopMovementImmediately(); }
 	if (Distance <= FMath::Max(0.0f, AttackRange) && Now >= NextAttackTime && ProjectileClass)
 	{
@@ -223,6 +335,7 @@ void AWEVORAEnemy::Fire()
 
 void AWEVORAEnemy::ResetCombatState()
 {
+	ClearMovementBind();
 	Target = nullptr;
 	NextAttackTime = GetWorld()->GetTimeSeconds() + FMath::Max(0.1f, AttackInterval);
 	FireTime = 0;

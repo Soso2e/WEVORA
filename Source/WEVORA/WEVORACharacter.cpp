@@ -18,6 +18,7 @@
 #include "Spell/WEVORASpellWeavingComponent.h"
 #include "Spell/WEVORASpellSelectionEffectComponent.h"
 #include "Spell/WEVORASpellCastComponent.h"
+#include "Spell/WEVORASpecialComponent.h"
 #include "Movement/WEVORAFlightMovementComponent.h"
 #include "Movement/WEVORAManaComponent.h"
 #include "Engine/Engine.h"
@@ -31,6 +32,7 @@ AWEVORACharacter::AWEVORACharacter(const FObjectInitializer& ObjectInitializer)
 	ManaComponent = CreateDefaultSubobject<UWEVORAManaComponent>(TEXT("ManaComponent"));
 	SpellWeavingComponent = CreateDefaultSubobject<UWEVORASpellWeavingComponent>(TEXT("SpellWeavingComponent"));
 	SpellCastComponent = CreateDefaultSubobject<UWEVORASpellCastComponent>(TEXT("SpellCastComponent"));
+	SpecialComponent = CreateDefaultSubobject<UWEVORASpecialComponent>(TEXT("SpecialComponent"));
 
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
@@ -86,6 +88,7 @@ AWEVORACharacter::AWEVORACharacter(const FObjectInitializer& ObjectInitializer)
 
 void AWEVORACharacter::UnPossessed()
 {
+	SpecialComponent->ResetSpecial();
 	SpellWeavingComponent->CancelWeave();
 	ResetFlightInput();
 	Super::UnPossessed();
@@ -141,6 +144,7 @@ void AWEVORACharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 	PlayerInputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &AWEVORACharacter::BeginPrecisionAim);
 	PlayerInputComponent->BindKey(EKeys::RightMouseButton, IE_Released, this, &AWEVORACharacter::EndPrecisionAim);
 	PlayerInputComponent->BindKey(EKeys::Y, IE_Pressed, this, &AWEVORACharacter::DoRecenterView).bConsumeInput = false;
+	PlayerInputComponent->BindKey(EKeys::F, IE_Pressed, SpecialComponent, &UWEVORASpecialComponent::ActivateBind);
 	// E composes a spell; only a deliberate LMB press casts it. No release-to-fire binding.
 	PlayerInputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, SpellWeavingComponent, &UWEVORASpellWeavingComponent::FirePreparedSpell).bConsumeInput = false;
 	PlayerInputComponent->BindKey(EKeys::Q, IE_Pressed, SpellWeavingComponent, &UWEVORASpellWeavingComponent::CycleElement).bConsumeInput = false;
@@ -436,6 +440,7 @@ void AWEVORACharacter::ResetForPlayground(const FTransform& Start)
 	ResetFlightInput();
 	SpellWeavingComponent->ResetCombat();
 	SpellCastComponent->ResetFeedback();
+	SpecialComponent->ResetSpecial();
 	HealthComponent->ResetHealth();
 	ManaComponent->RestoreMana(ManaComponent->MaxMana);
 	GetCharacterMovement()->StopMovementImmediately();
@@ -449,7 +454,7 @@ void AWEVORACharacter::ResetForPlayground(const FTransform& Start)
 
 void AWEVORACharacter::SuspendRunControls(bool bSuspend)
 {
-	if (bSuspend) { SpellWeavingComponent->CancelWeave(); }
+	if (bSuspend) { SpellWeavingComponent->CancelWeave(); SpecialComponent->CancelActiveBind(); }
 	bRunControlsSuspended = bSuspend;
 	ResetFlightInput();
 	GetCharacterMovement()->StopMovementImmediately();

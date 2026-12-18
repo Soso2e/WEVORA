@@ -43,11 +43,11 @@ void AWEVORAPlaygroundTarget::Tick(float DeltaSeconds)
 		BodyTint->SetVectorParameterValue(TEXT("SpellColor"), FMath::Lerp(Base, HitColor * 1.5f, Flash));
 	}
 	if (!HasAuthority() || !HealthComponent->IsAlive()) { return; }
-	if (!bCombatAI && !SpellReactionComponent->IsDisplaced() && MotionAmplitude > 0 && MotionSpeed > 0)
+	if (!bCombatAI && !IsMovementBound() && !SpellReactionComponent->IsDisplaced() && MotionAmplitude > 0 && MotionSpeed > 0)
 	{
 		const float Omega = MotionSpeed / FMath::Max(1.0f, MotionAmplitude);
 		const float PreviousOffset = FMath::Sin(MotionTime * Omega) * MotionAmplitude;
-		MotionTime += DeltaSeconds;
+		MotionTime += GetUnboundMovementDelta(DeltaSeconds);
 		// Incremental swept motion preserves Wind displacement rather than snapping to a rail.
 		AddActorWorldOffset(MotionAxis.GetSafeNormal() *
 			(FMath::Sin(MotionTime * Omega) * MotionAmplitude - PreviousOffset), true);

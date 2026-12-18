@@ -4,6 +4,7 @@
 #include "AI/WEVORAEnemyProjectile.h"
 #include "Spell/WEVORASpellDelivery.h"
 #include "Spell/WEVORASpellWeavingComponent.h"
+#include "Spell/WEVORASpecialComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -179,6 +180,7 @@ void AWEVORARunDirector::SpawnEnemy()
 	Enemy->WindupTime = Wave.bBoss ? FMath::Clamp(Wave.BossWindup,0.1f,10.0f) : 0.65f;
 	Enemy->AttackInterval = Wave.bBoss ? 3.0f : 2.0f;
 	Enemy->bLockWindupAim = Wave.bBoss;
+	if (Wave.bBoss) { Enemy->bBindImmune = true; }
 	Enemy->RecoveryTime = Wave.bBoss ? FMath::Clamp(Wave.BossRecovery,0.1f,10.0f) : 0;
 	if (AWEVORAArenaEnemy* ArenaEnemy = Cast<AWEVORAArenaEnemy>(Enemy)) { ArenaEnemy->bBossStyle = Wave.bBoss; }
 	UGameplayStatics::FinishSpawningActor(Enemy, Transform);
@@ -251,7 +253,7 @@ void AWEVORARunDirector::CleanupCombat()
 	for (AWEVORAEnemy* Enemy : Enemies) { if (IsValid(Enemy)) { Enemy->Destroy(); } }
 	Enemies.Empty();
 	bCompletionPending = false;
-	if (Pilot) { Pilot->SpellWeavingComponent->ResetCombat(); }
+	if (Pilot) { Pilot->SpellWeavingComponent->ResetCombat(); Pilot->SpecialComponent->CancelActiveBind(); }
 }
 
 void AWEVORARunDirector::FinishRun(bool bWon, const FString& Reason)

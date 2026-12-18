@@ -21,6 +21,15 @@ public:
 	AWEVORAEnemy();
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	/** Stops only self-propelled movement; damage, attacks and Wind remain independent. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Special") bool bBindImmune = false;
+	UFUNCTION(BlueprintPure, Category="Special") bool IsMovementBound() const;
+	UFUNCTION(BlueprintPure, Category="Special") float GetBindRemaining() const;
+	bool TryBindMovement(AActor* Source, float Seconds);
+	void ReleaseBindMovement(const AActor* Source);
+	/** Only the part of this frame after expiry may advance scripted patrol motion. */
+	float GetUnboundMovementDelta(float DeltaSeconds) const;
 	UFUNCTION(BlueprintCallable, Category="AI")
 	void ResetCombatState();
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components")
@@ -76,6 +85,14 @@ public:
 	void OnAttackFired();
 private:
 	void UpdateBurningVisual();
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> BindMarkers;
+	UPROPERTY() TObjectPtr<UPointLightComponent> BindLight;
+	TWeakObjectPtr<AActor> BindSource;
+	double BindUntil = 0.0;
+	double BindStarted = 0.0;
+	UFUNCTION() void ClearMovementBind();
+	void UpdateBindVisual();
+	void StopSelfMovement();
 	float NextAttackTime = 0.0f;
 	float FireTime = 0.0f;
 	float RecoveryUntilTime = 0.0f;

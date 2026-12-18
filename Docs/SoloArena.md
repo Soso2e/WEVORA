@@ -9,7 +9,8 @@ main のソロ文書3コミットを差分確認してcherry-pickし、ROADMAP�
 - Editorで `/Game/WEVORA/Maps/L_SoloArenaPrototype` を開いてPIE。
 - 配布Playerは `WEVORA.exe /Game/WEVORA/Maps/L_SoloArenaPrototype -windowed`。
 - 既定マップは引き続きCombat Playground。ソロは専用Map / GameMode / Directorによる明示的な起動。
-- WASD / Space / Ctrl / Shift / Altの飛行操作は既存と同じ。LMB通常攻撃・長押しチャージ、Q属性切替、E長押し＋マウス移動で編み、RMB精密エイム、Y視点復帰。
+- WASD / Space / Ctrl / Shift / Altの飛行操作は既存と同じ。Q属性切替、E長押し＋マウス移動で編み、E解放で保持、LMB押下で発射。E保持中のLMBでも有効な形なら即発射。RMB精密エイム、Y視点復帰。
+- FでSpecial Bind（試作）。射程25m・半角4度・拘束2秒・成功後CT8秒。通常敵の自発移動のみ停止、ボス無効。準備・カード選択・結果画面では発動不可。
 - ウェーブ間のカードは1/2/3またはマウスで選択。選択中と結果表示中は攻撃・飛行を停止し、未完了入力を破棄。
 - Rでランを放棄して再挑戦。結果画面のRetryボタンまたはEnterでも再挑戦。
 - 保存失敗時は結果画面に明示し、Save againボタンまたは2で再保存。失敗した報酬を永続解放済みとは表示しない。
@@ -73,7 +74,7 @@ EngineヘッダC4996、推奨MSVCとの差、既存のNVIDIA TSR警告は残る�
 
 ## 人間の受け入れ確認（未実施）
 
-1. ソロ用の新規保存で、Fire/Windのみが選べ、通常攻撃・チャージ・4形状・飛行を操作できる。
+1. ソロ用の新規保存で、Fire/Windのみが選べ、編み・保持・LMB発射・4形状・飛行を操作できる。Fで通常敵のみ拘束でき、保持魔法を維持できる。
 2. 連続増援・同時上限・敵弾と被ダメージ・ウェーブ全滅を確認する。
 3. 2回以上のカード選択をマウスとキーボードで試し、選択中の誤射や選択後の入力残留がないことを確認する。
 4. 強化なしでも右手Fire→腕Wind→胴体への局所伝播が発生する。
