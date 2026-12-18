@@ -1,6 +1,7 @@
 #include "UI/WEVORAReticleWidget.h"
 #include "WEVORACharacter.h"
 #include "Spell/WEVORASpellCastComponent.h"
+#include "Spell/WEVORASpecialComponent.h"
 #include "Spell/WEVORASpellWeavingComponent.h"
 #include "Rendering/DrawElements.h"
 #include "AI/WEVORAEnemy.h"
@@ -40,7 +41,9 @@ int32 UWEVORAReticleWidget::DrawEnemyStatus(const FGeometry& Geometry,
 		const bool bBurning = Enemy->SpellReactionComponent->HasState(EWEVORASpellTargetState::Burning);
 		const AWEVORAPlaygroundTarget* Practice = Cast<AWEVORAPlaygroundTarget>(Enemy);
 		const FVector2D PanelPosition = Position - FVector2D(80, 40);
-		const FVector2D PanelSize(Practice ? 220 : 160, Practice ? (bBurning ? 78 : 58) : (bBurning ? 50 : 28));
+		const float BindRemaining = Enemy->GetBindRemaining();
+		const FVector2D PanelSize(Practice ? 220 : 160,
+			(Practice ? (bBurning ? 78 : 58) : (bBurning ? 50 : 28)) + (BindRemaining > 0 ? 20 : 0));
 		FSlateDrawElement::MakeBox(Elements, Layer, Geometry.ToPaintGeometry(PanelSize, FSlateLayoutTransform(PanelPosition)),
 			FCoreStyle::Get().GetBrush("WhiteBrush"), ESlateDrawEffect::None, FLinearColor(0.01f, 0.01f, 0.015f, 0.8f));
 		const FString HP = FString::Printf(TEXT("HP %.0f / %.0f"), Enemy->HealthComponent->Health, Enemy->HealthComponent->MaxHealth);
@@ -54,6 +57,13 @@ int32 UWEVORAReticleWidget::DrawEnemyStatus(const FGeometry& Geometry,
 				FString(TEXT("燃焼中")), FCoreStyle::GetDefaultFontStyle("Bold", 13),
 				ESlateDrawEffect::None, FLinearColor(1.0f, 0.45f, 0.08f));
 		}
+		if (BindRemaining > 0)
+		{
+			FSlateDrawElement::MakeText(Elements, Layer + 1,
+				Geometry.ToPaintGeometry(PanelSize, FSlateLayoutTransform(PanelPosition + FVector2D(10, PanelSize.Y - 20))),
+				FString::Printf(TEXT("BOUND %.1fs"), BindRemaining), FCoreStyle::GetDefaultFontStyle("Bold", 12),
+				ESlateDrawEffect::None, FLinearColor(1.0f, 0.82f, 0.4f));
+		}
 		if (Practice)
 		{
 			FSlateDrawElement::MakeText(Elements, Layer + 1,
@@ -65,6 +75,73 @@ int32 UWEVORAReticleWidget::DrawEnemyStatus(const FGeometry& Geometry,
 					Geometry.ToPaintGeometry(PanelSize, FSlateLayoutTransform(PanelPosition + FVector2D(145, 3))),
 					FString::Printf(TEXT("-%.0f"), Practice->LastDamage), FCoreStyle::GetDefaultFontStyle("Bold", 15),
 					ESlateDrawEffect::None, FLinearColor(1,0.6f,0.2f));
+			}
+		}
+	}
+	return Layer + 1;
+}
+
+int32 UWEVORAReticleWidget::DrawSpecialHUD(const FGeometry& Geometry,
+	FSlateWindowElementList& Elements, int32 Layer) const
+{
+	const AWEVORACharacter* Pilot = Cast<AWEVORACharacter>(GetOwningPlayerPawn());
+	const UWEVORASpecialComponent* Special = Pilot ? Pilot->SpecialComponent : nullptr;
+	if (!Special || !Special->CanUseSpecial()) { return Layer; }
+
+	const FVector2D Size = Geometry.GetLocalSize();
+	const FVector2D Center = Size * 0.5f;
+	const float Radius = Pilot->bPrecisionAim ? PrecisionRadius : TravelRadius;
+	const FVector2D Position = Center + FVector2D(-80, Radius + 44);
+	const FLinearColor Gold(1.0f, 0.82f, 0.4f);
+	const FLinearColor Muted(0.55f, 0.58f, 0.65f);
+	const float Remaining = Special->GetCooldownRemaining();
+	const FWEVORABindPreview Preview = Special->GetTargetPreview();
+	const EWEVORABindResult Recent = Special->GetRecentResult();
+	auto Text = [&](FVector2D At, const FString& Value, FLinearColor Tint)
+	{
+		FSlateDrawElement::MakeText(Elements, Layer + 1,
+			Geometry.ToPaintGeometry(FVector2D(200, 22), FSlateLayoutTransform(At)), Value,
+			FCoreStyle::GetDefaultFontStyle("Bold", 11), ESlateDrawEffect::None, Tint);
+	};
+	auto Box = [&](FVector2D At, FVector2D Extent, FLinearColor Tint)
+	{
+		FSlateDrawElement::MakeBox(Elements, Layer,
+			Geometry.ToPaintGeometry(Extent, FSlateLayoutTransform(At)), FCoreStyle::Get().GetBrush("WhiteBrush"),
+			ESlateDrawEffect::None, Tint);
+	};
+	Box(Position, FVector2D(160, 34), FLinearColor(0.01f, 0.02f, 0.035f, 0.85f));
+	Text(Position + FVector2D(8, 2), Remaining > 0 ? FString::Printf(TEXT("F  BIND  %.1fs"), Remaining) : TEXT("F  BIND  READY"),
+		Remaining > 0 ? Muted : Gold);
+	Box(Position + FVector2D(8, 19), FVector2D(144, 4), FLinearColor(0.2f, 0.22f, 0.26f));
+	Box(Position + FVector2D(8, 19), FVector2D(144 * Special->GetCooldownProgress(), 4), Remaining > 0 ? Muted : Gold);
+	if (Recent != EWEVORABindResult::Unavailable)
+	{
+		Text(Position + FVector2D(8, 35), UWEVORASpecialComponent::Describe(Recent),
+			Recent == EWEVORABindResult::Success ? Gold : FLinearColor(1.0f, 0.5f, 0.4f));
+	}
+
+	// Capture highlight follows the same candidate query used by F, never the regular spell aim.
+	if (const AWEVORAEnemy* Target = Preview.Target.Get())
+	{
+		FVector2D Point;
+		if (UWidgetLayoutLibrary::ProjectWorldLocationToWidgetPosition(GetOwningPlayer(),
+			Target->GetActorLocation(), Point, true)
+			&& Point.X > 18 && Point.X < Size.X - 18 && Point.Y > 18 && Point.Y < Size.Y - 18)
+		{
+			const FLinearColor Tint = Preview.Result == EWEVORABindResult::Ready ? Gold : Muted;
+			for (int32 X : {-1, 1})
+			{
+				for (int32 Y : {-1, 1})
+				{
+					const FVector2D Corner = Point + FVector2D(X * 17, Y * 17);
+					TArray<FVector2D> Points{Corner - FVector2D(X * 6, 0), Corner, Corner - FVector2D(0, Y * 6)};
+					FSlateDrawElement::MakeLines(Elements, Layer + 1, Geometry.ToPaintGeometry(), Points,
+						ESlateDrawEffect::None, Tint, true, 2.0f);
+				}
+			}
+			if (Preview.Result != EWEVORABindResult::Ready)
+			{
+				Text(Point + FVector2D(20, -8), UWEVORASpecialComponent::Describe(Preview.Result), Tint);
 			}
 		}
 	}
@@ -289,8 +366,9 @@ int32 UWEVORAReticleWidget::NativePaint(const FPaintArgs& Args, const FGeometry&
 	const FSlateRect& CullingRect, FSlateWindowElementList& Elements,
 	int32 LayerId, const FWidgetStyle& Style, bool bParentEnabled) const
 {
-	const int32 Layer = DrawPlaygroundHUD(Geometry, Elements, DrawEnemyStatus(Geometry, Elements,
-		Super::NativePaint(Args, Geometry, CullingRect, Elements, LayerId, Style, bParentEnabled) + 1) + 1) + 1;
+	const int32 Layer = DrawSpecialHUD(Geometry, Elements, DrawPlaygroundHUD(Geometry, Elements,
+		DrawEnemyStatus(Geometry, Elements,
+		Super::NativePaint(Args, Geometry, CullingRect, Elements, LayerId, Style, bParentEnabled) + 1) + 1) + 1) + 1;
 	const AWEVORACharacter* Pilot = Cast<AWEVORACharacter>(GetOwningPlayerPawn());
 	if (!Pilot || !Pilot->SpellCastComponent || !Pilot->SpellWeavingComponent) { return Layer; }
 	const FVector2D Center = Geometry.GetLocalSize() * 0.5f;

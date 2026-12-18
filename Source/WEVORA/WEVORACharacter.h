@@ -14,6 +14,7 @@ class UInputAction;
 class UWEVORASpellWeavingComponent;
 class UWEVORASpellSelectionEffectComponent;
 class UWEVORASpellCastComponent;
+class UWEVORASpecialComponent;
 class UWEVORAHealthComponent;
 class UWEVORAManaComponent;
 struct FInputActionValue;
@@ -76,6 +77,8 @@ public:
 	UWEVORASpellSelectionEffectComponent* SpellSelectionEffectComponent;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Spell")
 	UWEVORASpellCastComponent* SpellCastComponent;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Spell|Special")
+	UWEVORASpecialComponent* SpecialComponent;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Mana")
 	UWEVORAManaComponent* ManaComponent;
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="WEVORA Movement|State")

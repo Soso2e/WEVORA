@@ -14,6 +14,13 @@
 実入力はCharacterの `E: BeginQuickShape / EndQuickShape`、`LMB pressed: FirePreparedSpell`、`Q: CycleElement`。旧 `BeginWeave / BeginShape / EndShape / ReleaseWeave` は合成処理・後方互換用に残す。
 既存のBlueprintやEnhanced InputアセットでLMBの旧 `BeginAttack / ReleaseAttack` を独自に呼んでいる場合は解除し、キー入力が重複しないことを実機で確認する。
 
+## Special Bind（2026-12-19 / Draft）
+- F押下で照準内の敵1体の自発移動を即時停止（2秒、25m、カメラ半角4度、成功後CT8秒）。
+- 通常魔法の発射・属性・保持・CT・マナは変更しない。敵攻撃・燃焼・Wind外力は継続。Soloボスは拘束不可。
+- 失敗時はCTを使わず、短い結果表示。捕捉対象とBOUND残り秒数は既存Reticleに追加。
+- 詳細・実機確認項目: [SpecialSpellAndAimingDesign.md](../../../Docs/SpecialSpellAndAimingDesign.md)。
+- FのC++割り当てはIE_Pressedのみ。保存済みBlueprint / Enhanced Inputとの重複・UE実機は未検証。
+
 ## TPS照準（2026-10-08）
 
 - 右肩越しカメラ。キャラクターを画面中央から左へずらし、中央レティクルで狙います。

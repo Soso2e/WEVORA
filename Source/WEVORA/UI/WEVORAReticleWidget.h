@@ -31,6 +31,7 @@ protected:
 		int32 LayerId, const FWidgetStyle& Style, bool bParentEnabled) const override;
 private:
 	int32 DrawEnemyStatus(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 Layer) const;
+	int32 DrawSpecialHUD(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 Layer) const;
 	int32 DrawPlaygroundHUD(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 Layer) const;
 	float SmoothedFPS = 60;
 	int32 SeenResetCount = -1;

@@ -1,7 +1,7 @@
 # エイム・偏差課題と「スペシャル（Special）」設計メモ
 
 作成日: 2026-12-09
-ステータス: 構想・アイデア整理（後続開発用）
+ステータス: 12月9日の構想を保持。12月19日付のBind試作仕様を末尾に追記（Draft / 実機未検証）。
 
 ---
 
@@ -57,3 +57,58 @@ WEVORAでは、マウス操作による **FPSのような正確なエイム（Ai
 * **使用制限（バランス）**: 即時反映・偏差なしのため、連発によるハメを防ぐクールダウンや専用ゲージ／マナ消費などのコスト設計。
 * **即時判定の仕組み**: カメラ中央からのライントレース／スフィアトレースによるターゲット捕捉、または視界内・一定範囲への即時適用。
 * **敵側の状態管理**: 既存の `UWEVORASpellReactionComponent` 等と連携し、「移動停止」「詠唱不可」「ホバリング不可（落下）」といった状態異常フラグ／タイマーを扱う設計。
+
+
+---
+
+## 12月19日 — Combat Alpha / Bind（試作）
+
+次期開発の主軸は「魔法を編む → 保持 → 照準 → Bindで機会を作る → LMBで放つ」。
+ベースライン確認（Phase 0）はmainを変更せずWindowsの別cloneで実行する。実機未完了でもこのブランチの実装・Draft PR作成は許可されているが、統合は別途判断する。
+
+| v1の暫定値 | 仕様 |
+|---|---|
+| 入力 | F押下。長押し・予約・自動再発動なし |
+| 効果 | 敵1体の自発移動のみ停止。属性非依存、即時、ダメージ0、Mana消費0 |
+| Duration / Cooldown | 2秒 / 8秒（成功時開始、ゲーム内時刻、延長・重ね掛けなし） |
+| MaxRange / TargetHalfAngle | 発動基点（PawnViewLocation）から2500cm、カメラ中央から半角4度 |
+| 耐性 | SoloのWave.bBossで拘束無効。無効対象は明示し別対象へすり替えない |
+
+カメラと発動基点の双方で既存の物体タイプ（WorldStatic / WorldDynamic / Pawn）による射線判定を行い、
+プレイヤーと既存弾を除外する。背後、死亡、非表示、無衝突対象は候補外。遮蔽・射程を除外し、
+残りを角度→距離→同値時Actor IDで順位付け。HUDとFは同じ純粋な選択処理を使い、発動時に再取得。
+Ready/No Target/Out Of Range/Blocked/Immune/Already Bound/Cooldownを区別する。
+候補なし・無効入力ではCTは開始しない。
+
+### 実装境界
+
+- UWEVORASpecialComponentは独立したCT・対象・短いフィードバックだけを管理する。
+- AWEVORAEnemyはゲーム内期限のあるBind状態を保持。自発的な移動入力・速度を即時停止し、
+  元の座標や速度を復元しない。攻撃タイマー、HP、Fire燃焼、Wind外力、局所反応は既存コードのまま。
+- Playgroundの水平・縦往復は停止中の位相進行も抑え、期限フレームの経過後分だけ進める。
+- 死亡・Health Reset・対象破棄・ソースUnPossess/EndPlay・全体リセットで解除。
+  ソロのPreparing / UpgradeChoice / Victory / Defeat中は発動できず、通常のウェーブ切替でCTをリセットしない。
+- 攻撃、通常魔法のCT、ReadyToCast、ジェスチャー、属性、飛行・ManaにはBindから変更を加えない。
+- HUDのF表示・捕捉マーカー・敵HP欄のBOUND秒数、既存素材の金色マーカーと発光を使用。
+  正式VFX、音、マルチ同期は対象外。Standalone専用。
+- 調整はCharacterのSpecialComponentで行う。非有限値、0以下の値、90度以上の半角、
+  持続より短いCTは不正設定として拒否する。製品値の確定ではない。
+
+### レビューとWindows検証
+
+1. 既存Windowsツリー（未コミット変更あり）をreset/pullせず別cloneを用意。
+2. base SHA `472d8cd0af00cdd78104c08429efffe24d5a746c` とPR head SHAそれぞれで
+   `Scripts/validate_solo_arena.ps1 -Phase D` を実施（EngineRootは環境に合わせる）。
+   各実行前に該当レポートが残っていないことを確認し、各SHAの新規ログ/JSONを分離して保管。
+   既存コマンドは旧45件の照合と最低58件を検証するため、今回はPhase 0の全テスト名とPRの全テスト名を追加で照合する。
+   静的に確認したbase 59名 + 新規13名の全成功を期待するが、件数は実行結果で確定する。
+3. Editor/Game Build、WEVORA.全Automation Tests、全Blueprint compile、3マップPackage、
+   Playground/Solo実起動、保存GUIDスロット試験、既存Content/Configハッシュ不変を確認する。
+4. Blueprint/Enhanced InputのF・E・Q・LMB/RMB重複、E解放誤射、F長押し・連打、E+F/LMB、
+   失敗のCT消費なし、壁両側、移動停止、攻撃継続、Wind外力、ボス免疫、リセット、5ウェーブの完走を確認する。
+5. PAUSE/モーダル中の入力、FPS差、HUDのDPI・見た目・視認性、VFXの残留を確認する。
+6. Gameplay比較：同じ移動対象・射程・属性・形状で通常20発、Bind使用後20発の命中を記録。
+   20ポイント改善を暫定目安とし、高いベース命中率では難条件を追加。数値は未測定。
+
+このブランチのC++と新規Automation TestはUE未実行。静的チェックは実行成功の証明ではない。
+poireの独立レビューとWindowsのPhase 0 / feature実機確認を経てからmain統合を判断する。
