@@ -37,7 +37,8 @@ public:
 
 	/** F press only. No queued/repeated activation or coupling to LMB. */
 	void ActivateBind();
-	FWEVORABindPreview GetTargetPreview() const;
+	/** HUD may reuse the scan within one frame/view; ActivateBind passes false. */
+	FWEVORABindPreview GetTargetPreview(bool bAllowFrameCache = true) const;
 	/** Shared query; the input path always obtains a fresh controller view. */
 	FWEVORABindPreview ResolveTarget(const FVector& ViewLocation, const FVector& ViewForward) const;
 	bool CanUseSpecial() const;
@@ -62,4 +63,8 @@ private:
 	EWEVORABindResult LastResult = EWEVORABindResult::Unavailable;
 	TWeakObjectPtr<AWEVORAEnemy> ActiveTarget;
 	void SetFeedback(EWEVORABindResult Result);
+	mutable FWEVORABindPreview CachedPreview;
+	mutable uint64 CachedPreviewFrame = MAX_uint64;
+	mutable FVector CachedViewLocation = FVector::ZeroVector;
+	mutable FVector CachedViewForward = FVector::ZeroVector;
 };

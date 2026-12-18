@@ -75,10 +75,6 @@ FWEVORABindPreview UWEVORASpecialComponent::ResolveTarget(const FVector& ViewLoc
 	if (Origin.ContainsNaN()) { return Preview; }
 	const FVector Forward = ViewForward.GetSafeNormal();
 	const double MinimumDot = FMath::Cos(FMath::DegreesToRadians(static_cast<double>(TargetHalfAngle)));
-	FCollisionObjectQueryParams Objects;
-	Objects.AddObjectTypesToQuery(ECC_WorldStatic);
-	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
-	Objects.AddObjectTypesToQuery(ECC_Pawn);
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(SpecialBindSight), false, Pilot);
 	for (TActorIterator<AWEVORASpellDelivery> It(World); It; ++It) { Query.AddIgnoredActor(*It); }
 	for (TActorIterator<AWEVORAEnemyProjectile> It(World); It; ++It) { Query.AddIgnoredActor(*It); }
@@ -100,8 +96,9 @@ FWEVORABindPreview UWEVORASpecialComponent::ResolveTarget(const FVector& ViewLoc
 		const double Distance = FVector::DistSquared(Origin, Position);
 		if (Distance > FMath::Square(static_cast<double>(MaxRange))) { bOutsideRange = true; continue; }
 		FHitResult Hit;
-		if ((World->LineTraceSingleByObjectType(Hit, ViewLocation, Position, Objects, Query) && Hit.GetActor() != Enemy)
-			|| (World->LineTraceSingleByObjectType(Hit, Origin, Position, Objects, Query) && Hit.GetActor() != Enemy))
+		// Visibility blocks only on solid geometry; overlap-only triggers/jump pads don't occlude.
+		if ((World->LineTraceSingleByChannel(Hit, ViewLocation, Position, ECC_Visibility, Query) && Hit.GetActor() != Enemy)
+			|| (World->LineTraceSingleByChannel(Hit, Origin, Position, ECC_Visibility, Query) && Hit.GetActor() != Enemy))
 		{
 			bBlocked = true;
 			continue;
@@ -124,7 +121,7 @@ FWEVORABindPreview UWEVORASpecialComponent::ResolveTarget(const FVector& ViewLoc
 	return Preview;
 }
 
-FWEVORABindPreview UWEVORASpecialComponent::GetTargetPreview() const
+FWEVORABindPreview UWEVORASpecialComponent::GetTargetPreview(bool bAllowFrameCache) const
 {
 	if (!CanUseSpecial()) { return {}; }
 	if (GetCooldownRemaining() > 0.0f)
@@ -138,12 +135,23 @@ FWEVORABindPreview UWEVORASpecialComponent::GetTargetPreview() const
 	FVector ViewLocation;
 	FRotator ViewRotation;
 	PC->GetPlayerViewPoint(ViewLocation, ViewRotation);
-	return ResolveTarget(ViewLocation, ViewRotation.Vector());
+	const FVector ViewForward = ViewRotation.Vector();
+	// Only the target scan is cached (HUD paints repeatedly per frame); cooldown/usability above are always live.
+	if (bAllowFrameCache && CachedPreviewFrame == GFrameCounter
+		&& CachedViewLocation.Equals(ViewLocation, 0.0) && CachedViewForward.Equals(ViewForward, 0.0))
+	{
+		return CachedPreview;
+	}
+	CachedPreview = ResolveTarget(ViewLocation, ViewForward);
+	CachedPreviewFrame = GFrameCounter;
+	CachedViewLocation = ViewLocation;
+	CachedViewForward = ViewForward;
+	return CachedPreview;
 }
 
 void UWEVORASpecialComponent::ActivateBind()
 {
-	const FWEVORABindPreview Preview = GetTargetPreview();
+	const FWEVORABindPreview Preview = GetTargetPreview(false); // F press always re-resolves
 	if (Preview.Result != EWEVORABindResult::Ready)
 	{
 		SetFeedback(Preview.Result);

@@ -174,6 +174,22 @@ bool FBindOcclusion::RunTest(const FString& Parameters)
 	return true;
 }
 
+// 2b. Overlap-only WorldDynamic volumes (triggers, jump pads) must not occlude.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBindOverlapVolume, "WEVORA.Special.OverlapVolumeDoesNotBlock", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FBindOverlapVolume::RunTest(const FString& Parameters)
+{
+	FBindWorld S;
+	if (!TestTrue(TEXT("Player fixture"), S.CreatePilot())) { return false; }
+	const FVector Origin = S.Pilot->GetPawnViewLocation();
+	const FVector Position = Origin + FVector(1200, 0, 0);
+	AWEVORAEnemy* Target = S.Enemy(Position);
+	if (!TestNotNull(TEXT("Target"), Target)) { return false; }
+	AActor* Trigger = S.Wall((Origin + Position) * 0.5, FVector(30, 40, 100));
+	Cast<UBoxComponent>(Trigger->GetRootComponent())->SetCollisionProfileName(TEXT("OverlapAllDynamic"));
+	TestEqual(TEXT("Overlap-only volume ignored"), S.Special->ResolveTarget(Origin, FVector::ForwardVector).Target.Get(), Target);
+	return true;
+}
+
 // 3. Exercise the actual component callback with a camera; successful uses only.
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBindCooldown, "WEVORA.Special.ActivationAndCooldown", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FBindCooldown::RunTest(const FString& Parameters)
