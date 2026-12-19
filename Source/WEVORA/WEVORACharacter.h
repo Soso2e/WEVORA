@@ -81,6 +81,10 @@ public:
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="WEVORA Movement|State")
 	EWEVORAFlightState FlightState = EWEVORAFlightState::Grounded;
 
+	/** POP! mode. B starts or leaves; V restarts with the other balloon size. */
+	void TogglePopMode();
+	void RematchPopMode();
+
 	/** Called by the movement component before physics, never from the actor's post-movement Tick. */
 	void UpdateFlightBeforeMovement(float DeltaSeconds);
 

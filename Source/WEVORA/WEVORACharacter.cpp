@@ -20,6 +20,7 @@
 #include "Spell/WEVORASpellCastComponent.h"
 #include "Movement/WEVORAFlightMovementComponent.h"
 #include "Movement/WEVORAManaComponent.h"
+#include "Pop/WEVORAPopMatch.h"
 #include "Engine/Engine.h"
 
 AWEVORACharacter::AWEVORACharacter(const FObjectInitializer& ObjectInitializer)
@@ -146,6 +147,9 @@ void AWEVORACharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 	PlayerInputComponent->BindKey(EKeys::Q, IE_Pressed, SpellWeavingComponent, &UWEVORASpellWeavingComponent::CycleElement).bConsumeInput = false;
 	// Spell Weaving 01: switch between gesture drawing and structure weaving (E / LMB / Q keep their roles).
 	PlayerInputComponent->BindKey(EKeys::T, IE_Pressed, SpellWeavingComponent, &UWEVORASpellWeavingComponent::ToggleStructureWeaving).bConsumeInput = false;
+	// POP! mode: B starts / leaves, V rematches with the other balloon size. Unused by every other binding.
+	PlayerInputComponent->BindKey(EKeys::B, IE_Pressed, this, &AWEVORACharacter::TogglePopMode).bConsumeInput = false;
+	PlayerInputComponent->BindKey(EKeys::V, IE_Pressed, this, &AWEVORACharacter::RematchPopMode).bConsumeInput = false;
 	PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, SpellWeavingComponent, &UWEVORASpellWeavingComponent::BeginQuickShape).bConsumeInput = false;
 	PlayerInputComponent->BindKey(EKeys::E, IE_Released, SpellWeavingComponent, &UWEVORASpellWeavingComponent::EndQuickShape).bConsumeInput = false;
 	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent))
@@ -261,6 +265,9 @@ void AWEVORACharacter::DoLook(float Yaw, float Pitch)
 		AddControllerPitchInput(Pitch);
 	}
 }
+
+void AWEVORACharacter::TogglePopMode() { AWEVORAPopMatch::Toggle(this); }
+void AWEVORACharacter::RematchPopMode() { AWEVORAPopMatch::Rematch(this); }
 
 void AWEVORACharacter::DoRecenterView()
 {

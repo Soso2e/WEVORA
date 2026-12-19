@@ -1,6 +1,7 @@
 #include "Spell/WEVORASpellReactionComponent.h"
 #include "Spell/WEVORALocalizedStatusComponent.h"
 #include "AI/WEVORAHealthComponent.h"
+#include "Pop/WEVORABalloonComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/DamageType.h"
@@ -101,8 +102,15 @@ bool UWEVORASpellReactionComponent::ReceiveSpellBatch(const FWEVORASpellData& Sp
 	AActor* Owner = GetOwner();
 	if (!IsValid(Owner) || !Owner->HasAuthority() || Spell.Power <= 0.0f || !FMath::IsFinite(Spell.Power)
 		|| Spell.Direction.ContainsNaN()) { return false; }
+	// POP!: a hit on the balloon is resolved by the balloon. Wind also falls through to the body (shove + lift).
+	bool bBalloonReacted = false;
+	if (UWEVORABalloonComponent* Balloon = Owner->FindComponentByClass<UWEVORABalloonComponent>(); Balloon && Balloon->IsBalloonHit(Hit))
+	{
+		bBalloonReacted = Balloon->ReceiveSpell(Spell);
+		if (Spell.Element != EWEVORASpellElement::Wind) { return bBalloonReacted; }
+	}
 	const APawn* Pawn = Cast<APawn>(Owner);
-	if (Pawn && Pawn->IsPlayerControlled() && !bAffectPlayers) { return false; }
+	if (Pawn && Pawn->IsPlayerControlled() && !bAffectPlayers) { return bBalloonReacted; }
 	const UWEVORAHealthComponent* Health = Owner->FindComponentByClass<UWEVORAHealthComponent>();
 	if (Health && !Health->IsAlive()) { return false; }
 	UWEVORALocalizedStatusComponent* Local = Owner->FindComponentByClass<UWEVORALocalizedStatusComponent>();
@@ -118,7 +126,7 @@ bool UWEVORASpellReactionComponent::ReceiveSpellBatch(const FWEVORASpellData& Sp
 			Effects.Append(Rule.Effects);
 		}
 	}
-	bool bApplied = false;
+	bool bApplied = bBalloonReacted;
 	if (Local)
 	{
 		for (const FHitResult& ZoneHit : Hits) { bApplied |= Local->QueueReaction(Spell, ZoneHit); }

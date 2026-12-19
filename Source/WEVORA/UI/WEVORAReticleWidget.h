@@ -33,6 +33,8 @@ protected:
 		int32 LayerId, const FWidgetStyle& Style, bool bParentEnabled) const override;
 private:
 	int32 DrawEnemyStatus(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 Layer) const;
+	/** POP! mode: both balloons' durability, the clock and the result. Draws nothing outside a match. */
+	int32 DrawPopHUD(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 Layer) const;
 	int32 DrawPlaygroundHUD(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 Layer) const;
 	/** Spell Weaving 01: the structure being woven, and what the selected element would turn it into. */
 	int32 DrawWeaveStructure(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 Layer,
