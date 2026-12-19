@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "Spell/WEVORASpellTypes.h"
+#include "Spell/WEVORAWeaveStructure.h"
 #include "WEVORASpellCastComponent.generated.h"
 
 class UWEVORASpellWeavingComponent;
@@ -94,4 +95,7 @@ private:
 	TObjectPtr<UWEVORASpellWeavingComponent> Weaving;
 	UFUNCTION()
 	void HandleCast(const FWEVORASpellContext& Context);
+	/** One projectile per strand, sharing a single aim solution. Strand power comes from the structure. */
+	UFUNCTION()
+	void HandleStructureCast(const FWEVORAWeaveStructure& Structure);
 };

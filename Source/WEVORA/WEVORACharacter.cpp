@@ -144,6 +144,8 @@ void AWEVORACharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 	// E composes a spell; only a deliberate LMB press casts it. No release-to-fire binding.
 	PlayerInputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, SpellWeavingComponent, &UWEVORASpellWeavingComponent::FirePreparedSpell).bConsumeInput = false;
 	PlayerInputComponent->BindKey(EKeys::Q, IE_Pressed, SpellWeavingComponent, &UWEVORASpellWeavingComponent::CycleElement).bConsumeInput = false;
+	// Spell Weaving 01: switch between gesture drawing and structure weaving (E / LMB / Q keep their roles).
+	PlayerInputComponent->BindKey(EKeys::T, IE_Pressed, SpellWeavingComponent, &UWEVORASpellWeavingComponent::ToggleStructureWeaving).bConsumeInput = false;
 	PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, SpellWeavingComponent, &UWEVORASpellWeavingComponent::BeginQuickShape).bConsumeInput = false;
 	PlayerInputComponent->BindKey(EKeys::E, IE_Released, SpellWeavingComponent, &UWEVORASpellWeavingComponent::EndQuickShape).bConsumeInput = false;
 	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent))

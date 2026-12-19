@@ -34,6 +34,11 @@ struct WEVORA_API FWEVORASpellData
 	float Power = 1.0f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Spell")
 	FVector Direction = FVector::ForwardVector;
+	/** A woven strand can carry a second nature (heat AND wind). 0 means none; Delivery applies it as its own reaction. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Spell", meta=(ClampMin="0"))
+	float SecondaryPower = 0.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Spell")
+	EWEVORASpellElement SecondaryElement = EWEVORASpellElement::Wind;
 };
 
 USTRUCT(BlueprintType)

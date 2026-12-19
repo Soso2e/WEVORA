@@ -25,7 +25,15 @@ bool AWEVORASpellDelivery::DeliverToTargetZones(AActor* Target, const TArray<FHi
 	UWEVORASpellReactionComponent* Receiver = Target->FindComponentByClass<UWEVORASpellReactionComponent>();
 	const UWEVORAHealthComponent* Health = Target->FindComponentByClass<UWEVORAHealthComponent>();
 	const float Before = Health ? Health->Health : 0;
-	const bool bApplied = Receiver && Receiver->ReceiveSpellBatch(Launch.Spell, Hits, GetInstigatorController(), this);
+	bool bApplied = Receiver && Receiver->ReceiveSpellBatch(Launch.Spell, Hits, GetInstigatorController(), this);
+	if (Receiver && Launch.Spell.SecondaryPower > 0.0f)
+	{
+		FWEVORASpellData Second = Launch.Spell;
+		Second.Element = Launch.Spell.SecondaryElement;
+		Second.Power = Launch.Spell.SecondaryPower;
+		Second.SecondaryPower = 0.0f;
+		bApplied |= Receiver->ReceiveSpellBatch(Second, Hits, GetInstigatorController(), this);
+	}
 	if (UWEVORASpellCastComponent* Source = GetOwner() ? GetOwner()->FindComponentByClass<UWEVORASpellCastComponent>() : nullptr)
 	{
 		FWEVORASpellImpact Result;

@@ -4,6 +4,8 @@
 #include "Spell/WEVORASpellTypes.h"
 #include "WEVORAReticleWidget.generated.h"
 
+class UWEVORASpellWeavingComponent;
+
 /** Asset-free, non-interactive local-player reticle. */
 UCLASS()
 class WEVORA_API UWEVORAReticleWidget : public UUserWidget
@@ -32,6 +34,9 @@ protected:
 private:
 	int32 DrawEnemyStatus(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 Layer) const;
 	int32 DrawPlaygroundHUD(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 Layer) const;
+	/** Spell Weaving 01: the structure being woven, and what the selected element would turn it into. */
+	int32 DrawWeaveStructure(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 Layer,
+		const UWEVORASpellWeavingComponent& Weaving) const;
 	float SmoothedFPS = 60;
 	int32 SeenResetCount = -1;
 	struct FTrailPoint { FVector2D Position; float Time; };

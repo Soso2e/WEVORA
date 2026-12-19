@@ -2,6 +2,7 @@
 #include "Spell/WEVORASpellWeavingComponent.h"
 #include "Spell/WEVORASpellProjectile.h"
 #include "AI/WEVORAHealthComponent.h"
+#include "Components/SphereComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -43,12 +44,20 @@ void UWEVORASpellCastComponent::BeginPlay()
 {
 	Super::BeginPlay();
 	Weaving = GetOwner()->FindComponentByClass<UWEVORASpellWeavingComponent>();
-	if (Weaving) { Weaving->OnSpellCast.AddUniqueDynamic(this, &ThisClass::HandleCast); }
+	if (Weaving)
+	{
+		Weaving->OnSpellCast.AddUniqueDynamic(this, &ThisClass::HandleCast);
+		Weaving->OnStructureCast.AddUniqueDynamic(this, &ThisClass::HandleStructureCast);
+	}
 }
 
 void UWEVORASpellCastComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (Weaving) { Weaving->OnSpellCast.RemoveDynamic(this, &ThisClass::HandleCast); }
+	if (Weaving)
+	{
+		Weaving->OnSpellCast.RemoveDynamic(this, &ThisClass::HandleCast);
+		Weaving->OnStructureCast.RemoveDynamic(this, &ThisClass::HandleStructureCast);
+	}
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -143,6 +152,92 @@ void UWEVORASpellCastComponent::HandleCast(const FWEVORASpellContext& Context)
 			*GetNameSafe(Shot), *UEnum::GetValueAsString(Context.Element), *UEnum::GetValueAsString(Launch.Spell.Shape),
 			*Launch.Direction.ToCompactString(), Launch.Spell.Power, Launch.Parameters.Speed);
 	}
+}
+
+void UWEVORASpellCastComponent::HandleStructureCast(const FWEVORAWeaveStructure& Structure)
+{
+	APawn* Pawn = Cast<APawn>(GetOwner());
+	if (!Pawn || !Pawn->HasAuthority() || !Pawn->GetController() || !Structure.IsCastable()) { return; }
+	if (Weaving && !Weaving->bCombatInputEnabled) { return; }
+	int32 ActiveDeliveries = 0;
+	for (TActorIterator<AWEVORASpellDelivery> It(GetWorld()); It; ++It)
+	{
+		if (It->GetOwner() == Pawn && !It->IsActorBeingDestroyed()) { ++ActiveDeliveries; }
+	}
+	const UWEVORAHealthComponent* Health = Pawn->FindComponentByClass<UWEVORAHealthComponent>();
+	if (Health && !Health->IsAlive()) { return; }
+	if (!ProjectileClass || ProjectileClass->HasAnyClassFlags(CLASS_Abstract)) { return; }
+	// Every strand is a plain forward bolt (Thrust profile); the structure decides power, element and direction.
+	FWEVORASpellContext Base;
+	Base.Gesture = EWEVORAGesture::Thrust;
+	TArray<FWEVORASpellLaunch> Launches;
+	TArray<float> Yaws;
+	float MaxRadius = 1.0f;
+	for (const FWEVORAWeaveStrand& Strand : Structure.Strands)
+	{
+		const FWEVORAStrandNature Nature = Strand.GetNature();
+		FWEVORASpellContext Context = Base;
+		Context.Element = Nature.Primary;
+		FWEVORASpellLaunch Launch;
+		if (!ResolveCastLaunch(Context, Launch)) { continue; }
+		// Power is shared, never copied: strand power = base power x its share of the structure.
+		const float BasePower = Launch.Spell.Power;
+		Launch.Spell.Power = BasePower * Nature.PrimaryPower;
+		if (Nature.SecondaryPower > 0.0f)
+		{
+			Launch.Spell.SecondaryElement = EWEVORASpellElement::Wind;
+			Launch.Spell.SecondaryPower = BasePower * Nature.SecondaryPower;
+		}
+		// Thinner strands read as thinner bolts; a lone strand keeps the existing size.
+		Launch.Parameters.Radius = FMath::Max(1.0f, Launch.Parameters.Radius * FMath::Clamp(FMath::Sqrt(Strand.Flow), 0.5f, 1.0f));
+		MaxRadius = FMath::Max(MaxRadius, Launch.Parameters.Radius);
+		Launch.Composition = Context;
+		Launches.Add(Launch);
+		Yaws.Add(Strand.YawDegrees);
+	}
+	if (Launches.IsEmpty()) { return; }
+	FWEVORAAimSolution Aim;
+	if (!GetAimSolution(MaxRadius, Aim) || Aim.bMuzzleBlocked)
+	{
+		if (bLogEvents) { UE_LOG(LogWEVORA, Log, TEXT("Spell spawn blocked at muzzle")); }
+		return;
+	}
+	const FVector ShooterVelocity = Pawn->GetVelocity();
+	TArray<AWEVORASpellProjectile*> Spawned;
+	FVector CentreDirection = Aim.Direction;
+	for (int32 Index = 0; Index < Launches.Num(); ++Index)
+	{
+		if (ActiveDeliveries + Spawned.Num() >= FMath::Clamp(MaxActiveDeliveries, 1, 128)) { break; }
+		FWEVORASpellLaunch& Launch = Launches[Index];
+		Launch.Direction = Aim.Direction.RotateAngleAxis(Yaws[Index], FVector::UpVector).GetSafeNormal();
+		Launch.Spell.Direction = Launch.Direction;
+		if (FMath::IsNearlyZero(Yaws[Index])) { CentreDirection = Launch.Direction; }
+		Launch.InheritedVelocity = (bInheritShooterVelocity ? FVector(ShooterVelocity.X, ShooterVelocity.Y, 0.0f) : FVector::ZeroVector) *
+			FMath::Clamp(HorizontalVelocityInheritance, 0.0f, 1.0f);
+		const FTransform Transform(Launch.Direction.Rotation(), Aim.Start);
+		AWEVORASpellProjectile* Shot = GetWorld()->SpawnActorDeferred<AWEVORASpellProjectile>(
+			ProjectileClass, Transform, Pawn, Pawn, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (!Shot) { continue; }
+		Shot->bLogEvents = bLogEvents;
+		Shot->InitializeSpell(Launch);
+		++CastCount;
+		UGameplayStatics::FinishSpawningActor(Shot, Transform);
+		OnLaunchResolved.Broadcast(Launch);
+		Spawned.Add(Shot);
+	}
+	// Sibling strands leave the same muzzle; they must not collide with each other.
+	for (AWEVORASpellProjectile* A : Spawned)
+	{
+		for (AWEVORASpellProjectile* B : Spawned)
+		{
+			if (A != B && IsValid(A) && IsValid(B)) { A->Collision->IgnoreActorWhenMoving(B, true); }
+		}
+	}
+	if (AWEVORACharacter* Pilot = Cast<AWEVORACharacter>(Pawn); Pilot && !Spawned.IsEmpty())
+	{
+		Pilot->ApplySpellLaunchFeedback(CentreDirection, Pilot->GetSpellRecoilSpeed(Base));
+	}
+	if (bLogEvents) { UE_LOG(LogWEVORA, Log, TEXT("Structure spawn: %d strands"), Spawned.Num()); }
 }
 
 bool UWEVORASpellCastComponent::ResolveCastLaunch(const FWEVORASpellContext& Context, FWEVORASpellLaunch& Launch) const

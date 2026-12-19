@@ -285,6 +285,93 @@ void UWEVORAReticleWidget::RecordTrailSample(FVector2D Delta)
 	}
 }
 
+int32 UWEVORAReticleWidget::DrawWeaveStructure(const FGeometry& Geometry, FSlateWindowElementList& Elements,
+	int32 Layer, const UWEVORASpellWeavingComponent& Weaving) const
+{
+	const FVector2D Center = Geometry.GetLocalSize() * 0.5f;
+	auto Name = [](EWEVORASpellElement Element)
+	{
+		return Element == EWEVORASpellElement::Fire ? FString(TEXT("炎")) : Element == EWEVORASpellElement::Wind
+			? FString(TEXT("風")) : FString(TEXT("雷"));
+	};
+	auto Text = [&](const FString& Value, FVector2D Position, FLinearColor Color, int32 Size)
+	{
+		FSlateDrawElement::MakeText(Elements, Layer + 3, Geometry.ToPaintGeometry(FVector2D(520, 24), FSlateLayoutTransform(Position)),
+			Value, FCoreStyle::GetDefaultFontStyle("Bold", Size), ESlateDrawEffect::None, Color);
+	};
+	const FLinearColor Selected = Weaving.Context.Element == EWEVORASpellElement::Fire
+		? FLinearColor(1.0f, 0.35f, 0.05f) : FLinearColor(0.1f, 0.8f, 1.0f);
+	if (Weaving.State == EWEVORAWeavingState::Idle)
+	{
+		Text(FString::Printf(TEXT("構造編み [T:切替]  選択: %s  (E:編み始め → E+LMB:%sを編む → E離す:保持 → LMB:放つ)"),
+			*Name(Weaving.Context.Element), *Name(Weaving.Context.Element)),
+			Center + FVector2D(-250, 190), Selected.CopyWithNewOpacity(0.7f), 12);
+		return Layer + 3;
+	}
+	// Each strand is drawn as a line from the common root. Width = share of flow, colour = nature.
+	auto DrawFan = [&](const FWEVORAWeaveStructure& Fan, FVector2D Origin, float Alpha)
+	{
+		for (int32 Index = 0; Index < Fan.Strands.Num(); ++Index)
+		{
+			const FWEVORAWeaveStrand& Strand = Fan.Strands[Index];
+			const float Radians = FMath::DegreesToRadians(Strand.YawDegrees);
+			const FVector2D End = Origin + FVector2D(FMath::Sin(Radians), -FMath::Cos(Radians)) * 95.0f;
+			const FWEVORAStrandNature Nature = Strand.GetNature();
+			const float Width = 2.0f + 7.0f * FMath::Sqrt(Strand.Flow);
+			const bool bHot = Strand.Heat > 0.0f;
+			const FLinearColor Core = bHot
+				? FMath::Lerp(FLinearColor(1.0f, 0.3f, 0.04f), FLinearColor(1.0f, 0.95f, 0.6f), FMath::Clamp(Strand.Heat, 0.0f, 1.0f))
+				: Strand.IsWindborne() ? FLinearColor(0.1f, 0.8f, 1.0f) : FLinearColor(0.75f, 0.75f, 0.85f);
+			TArray<FVector2D> Points{Origin, End};
+			// A hot, windborne strand shows its second nature as a cyan sheath around the fire core.
+			if (bHot && Nature.SecondaryPower > 0.0f)
+			{
+				FSlateDrawElement::MakeLines(Elements, Layer, Geometry.ToPaintGeometry(), Points, ESlateDrawEffect::None,
+					FLinearColor(0.1f, 0.8f, 1.0f, 0.55f * Alpha), true, Width + 5.0f);
+			}
+			FSlateDrawElement::MakeLines(Elements, Layer + 1, Geometry.ToPaintGeometry(), Points, ESlateDrawEffect::None,
+				Core.CopyWithNewOpacity(Alpha), true, Width);
+			if (Index == Fan.Cursor)
+			{
+				// The strand that the next weave will change.
+				const FVector2D Mark = End;
+				TArray<FVector2D> Diamond{Mark + FVector2D(0, -9), Mark + FVector2D(9, 0), Mark + FVector2D(0, 9),
+					Mark + FVector2D(-9, 0), Mark + FVector2D(0, -9)};
+				FSlateDrawElement::MakeLines(Elements, Layer + 2, Geometry.ToPaintGeometry(), Diamond, ESlateDrawEffect::None,
+					FLinearColor(1, 1, 1, Alpha), true, 2.0f);
+			}
+		}
+	};
+	const FVector2D CurrentOrigin = Center + FVector2D(-110, 300);
+	const FVector2D NextOrigin = Center + FVector2D(110, 300);
+	DrawFan(Weaving.Structure, CurrentOrigin, 1.0f);
+	FString Chain;
+	for (const EWEVORASpellElement Step : Weaving.Structure.Steps)
+	{
+		Chain += (Chain.IsEmpty() ? TEXT("") : TEXT(" → ")) + Name(Step);
+	}
+	Text(Chain.IsEmpty() ? FString(TEXT("編み始め: 属性のない魔力の流れ")) : Chain, CurrentOrigin + FVector2D(-80, 12), FLinearColor::White, 13);
+	if (Weaving.State == EWEVORAWeavingState::Weaving)
+	{
+		FWEVORAWeaveStructure Next;
+		const bool bValid = Weaving.PreviewNextWeave(Next);
+		Text(FString::Printf(TEXT("次に%sを編むと →"), *Name(Weaving.Context.Element)), NextOrigin + FVector2D(-80, 12), Selected, 13);
+		if (bValid) { DrawFan(Next, NextOrigin, 0.4f); }
+		else { Text(TEXT("×  これ以上は編めない"), NextOrigin + FVector2D(-50, -60), FLinearColor(1.0f, 0.25f, 0.1f), 14); }
+	}
+	else
+	{
+		Text(TEXT("保持中: LMBで放つ"), NextOrigin + FVector2D(-50, -60), FLinearColor(0.9f, 1.0f, 0.9f), 14);
+	}
+	const double Now = Weaving.GetWorld() ? Weaving.GetWorld()->GetTimeSeconds() : 0.0;
+	if (Weaving.LastWeaveResult != EWEVORAWeaveResult::Woven && Now - Weaving.LastWeaveTime < 0.8)
+	{
+		Text(Weaving.LastWeaveResult == EWEVORAWeaveResult::StepLimit ? TEXT("編み込みの上限です") : TEXT("その属性は編めません"),
+			Center + FVector2D(-70, 150), FLinearColor(1.0f, 0.25f, 0.1f), 15);
+	}
+	return Layer + 3;
+}
+
 int32 UWEVORAReticleWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Geometry,
 	const FSlateRect& CullingRect, FSlateWindowElementList& Elements,
 	int32 LayerId, const FWidgetStyle& Style, bool bParentEnabled) const
@@ -313,6 +400,10 @@ int32 UWEVORAReticleWidget::NativePaint(const FPaintArgs& Args, const FGeometry&
 			FSlateDrawElement::MakeLines(Elements, Layer + 2, Geometry.ToPaintGeometry(), Points,
 				ESlateDrawEffect::None, FLinearColor(1.0f, 0.95f, 0.85f, Alpha), true, 2.0f);
 		}
+	}
+	if (Pilot->SpellWeavingComponent->bStructureWeaving)
+	{
+		DrawWeaveStructure(Geometry, Elements, Layer + 5, *Pilot->SpellWeavingComponent);
 	}
 	FWEVORASpellContext Context = Pilot->SpellWeavingComponent->Context;
 	if (Context.Gesture == EWEVORAGesture::None) { Context.Gesture = EWEVORAGesture::Thrust; }
