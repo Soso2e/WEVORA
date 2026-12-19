@@ -157,12 +157,12 @@ bool FPopBuoyancyTest::RunTest(const FString& Parameters)
 	if (!TestTrue(TEXT("Match starts"), W.bStarted)) { return false; }
 	UCharacterMovementComponent* Movement = W.Player->GetCharacterMovement();
 	Movement->SetMovementMode(MOVE_Falling);
-	auto LiftAfterOneSecond = [&](UWEVORABalloonComponent* Balloon)
+	auto LiftAfterOneSecond = [&](UWEVORABalloonComponent* Balloon) -> float
 	{
 		Movement->SetMovementMode(MOVE_Falling);
 		Movement->Velocity = FVector::ZeroVector;
 		Balloon->TickComponent(1.0f, LEVELTICK_All, nullptr); // Only the balloon runs: its lift is all that moves Z.
-		return Movement->Velocity.Z;
+		return static_cast<float>(Movement->Velocity.Z);
 	};
 	const float Gravity = -Movement->GetGravityZ() * Movement->GravityScale;
 	const float Large = LiftAfterOneSecond(W.Match->PlayerBalloon);
