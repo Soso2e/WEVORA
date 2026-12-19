@@ -2,8 +2,10 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "WEVORAGestureRecognizer.h"
+#include "WEVORAWeaveStructure.h"
 #include "WEVORASpellWeavingComponent.generated.h"
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWEVORAOnStructureCast, const FWEVORAWeaveStructure&, Structure);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FWEVORAOnSpellCast, const FWEVORASpellContext&, Context);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FWEVORAOnSpellPresentationChanged, EWEVORAWeavingState, State, const FWEVORASpellContext&, Context);
 DECLARE_MULTICAST_DELEGATE_OneParam(FWEVORAOnGestureSample, FVector2D);
@@ -47,6 +49,33 @@ public:
 	/** Compatibility only: opt in explicitly to old LMB hold/release normal attacks. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Spell|Legacy")
 	bool bEnableLegacyNormalAttack = false;
+	/**
+	 * Spell Weaving 01. When true: E starts a structure, LMB while holding E weaves the selected element
+	 * into it, releasing E holds it, LMB then fires it. Gesture drawing is not used in this mode.
+	 * Default false keeps the existing gesture flow intact.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Spell|Structure")
+	bool bStructureWeaving = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Spell|Structure")
+	FWEVORAWeaveLaws WeaveLaws;
+	/** The structure being woven or held. For presentation; weave through WeaveSelectedElement. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Spell|Structure")
+	FWEVORAWeaveStructure Structure;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Spell|Structure")
+	EWEVORAWeaveResult LastWeaveResult = EWEVORAWeaveResult::Woven;
+	/** World time of the last weave attempt, so the HUD can flash a rejection. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Spell|Structure")
+	double LastWeaveTime = -100.0;
+	UPROPERTY(BlueprintAssignable, Category="Spell|Structure")
+	FWEVORAOnStructureCast OnStructureCast;
+	/** Switches between gesture and structure weaving. Cancels whatever is being woven. */
+	UFUNCTION(BlueprintCallable, Category="Spell|Structure")
+	void ToggleStructureWeaving();
+	/** Weaves the selected element into the current structure. Only valid while E is held. */
+	UFUNCTION(BlueprintCallable, Category="Spell|Structure")
+	EWEVORAWeaveResult WeaveSelectedElement();
+	/** The structure after weaving the selected element next. False if that weave would be rejected. */
+	bool PreviewNextWeave(FWEVORAWeaveStructure& OutPreview) const;
 	UFUNCTION(BlueprintCallable, Category="Spell|Attack")
 	void BeginAttack();
 	UFUNCTION(BlueprintCallable, Category="Spell|Attack")
@@ -91,5 +120,7 @@ private:
 	bool bHasLastCast = false;
 	void SetState(EWEVORAWeavingState NewState);
 	void ClearGesture();
+	void EndStructureWeave();
+	void FireStructure();
 	uint64 DebugKey() const;
 };

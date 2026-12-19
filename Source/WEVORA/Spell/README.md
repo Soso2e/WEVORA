@@ -14,6 +14,8 @@
 実入力はCharacterの `E: BeginQuickShape / EndQuickShape`、`LMB pressed: FirePreparedSpell`、`Q: CycleElement`。旧 `BeginWeave / BeginShape / EndShape / ReleaseWeave` は合成処理・後方互換用に残す。
 既存のBlueprintやEnhanced InputアセットでLMBの旧 `BeginAttack / ReleaseAttack` を独自に呼んでいる場合は解除し、キー入力が重複しないことを実機で確認する。
 
+Spell Weaving 01（構造を編む魔法、`T`で切替の実験モード）は [Docs/SpellWeaving01.md](../../../Docs/SpellWeaving01.md) を参照。
+
 ## TPS照準（2026-10-08）
 
 - 右肩越しカメラ。キャラクターを画面中央から左へずらし、中央レティクルで狙います。

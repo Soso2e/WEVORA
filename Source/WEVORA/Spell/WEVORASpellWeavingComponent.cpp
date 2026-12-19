@@ -15,6 +15,7 @@ void UWEVORASpellWeavingComponent::ClearGesture()
 	Context = FWEVORASpellContext();
 	Context.Element = Element;
 	Recorder.Reset();
+	Structure.Reset();
 }
 
 void UWEVORASpellWeavingComponent::SetState(EWEVORAWeavingState NewState)
@@ -74,13 +75,14 @@ void UWEVORASpellWeavingComponent::BeginQuickShape()
 	if (State != EWEVORAWeavingState::Idle) { return; }
 	bQuickShapeHeld = true;
 	BeginWeave();
-	BeginShape();
+	if (!bStructureWeaving) { BeginShape(); }
 }
 
 void UWEVORASpellWeavingComponent::EndQuickShape()
 {
 	if (!bQuickShapeHeld) { return; }
 	bQuickShapeHeld = false;
+	if (bStructureWeaving) { EndStructureWeave(); return; }
 	EndShape();
 	// E release completes composition, never fires. Keep a recognized spell ready for aiming.
 	if (State != EWEVORAWeavingState::ReadyToCast) { CancelWeave(); }
@@ -88,6 +90,13 @@ void UWEVORASpellWeavingComponent::EndQuickShape()
 
 void UWEVORASpellWeavingComponent::FirePreparedSpell()
 {
+	if (bStructureWeaving)
+	{
+		// While E is held LMB weaves; once the structure is held LMB fires it. A click in between does nothing.
+		if (bQuickShapeHeld && State == EWEVORAWeavingState::Weaving) { WeaveSelectedElement(); }
+		else if (State == EWEVORAWeavingState::ReadyToCast) { FireStructure(); }
+		return;
+	}
 	if (!bCombatInputEnabled || GetCooldownRemaining() > 0.0f) { return; }
 	// Fast cast: LMB during E hold recognizes the current shape before casting.
 	if (bQuickShapeHeld && State == EWEVORAWeavingState::Shaping)
@@ -104,12 +113,82 @@ void UWEVORASpellWeavingComponent::FirePreparedSpell()
 	if (State == EWEVORAWeavingState::ReadyToCast) { ReleaseWeave(); }
 }
 
+void UWEVORASpellWeavingComponent::ToggleStructureWeaving()
+{
+	CancelWeave();
+	bStructureWeaving = !bStructureWeaving;
+	if (bStructureWeaving && !FWEVORAWeaveStructure::IsWeavable(Context.Element)) { CycleElement(); }
+	if (bLogEvents) { UE_LOG(LogWEVORA, Log, TEXT("Structure weaving: %s"), bStructureWeaving ? TEXT("on") : TEXT("off")); }
+	OnSpellPresentationChanged.Broadcast(State, Context);
+}
+
+EWEVORAWeaveResult UWEVORASpellWeavingComponent::WeaveSelectedElement()
+{
+	LastWeaveTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	// Not a weave attempt on a live structure (wrong mode/state, or element locked by the run): reject as unsupported.
+	LastWeaveResult = EWEVORAWeaveResult::UnsupportedElement;
+	if (!bStructureWeaving || !bCombatInputEnabled || State != EWEVORAWeavingState::Weaving) { return LastWeaveResult; }
+	if (bRestrictElements && !AvailableElements.Contains(Context.Element)) { return LastWeaveResult; }
+	LastWeaveResult = Structure.Weave(Context.Element, WeaveLaws);
+	if (bLogEvents)
+	{
+		UE_LOG(LogWEVORA, Log, TEXT("Weave %s: %s (strands=%d)"), *UEnum::GetValueAsString(Context.Element),
+			*UEnum::GetValueAsString(LastWeaveResult), Structure.Strands.Num());
+	}
+	OnSpellPresentationChanged.Broadcast(State, Context);
+	return LastWeaveResult;
+}
+
+bool UWEVORASpellWeavingComponent::PreviewNextWeave(FWEVORAWeaveStructure& OutPreview) const
+{
+	OutPreview = Structure;
+	if (bRestrictElements && !AvailableElements.Contains(Context.Element)) { return false; }
+	return OutPreview.Weave(Context.Element, WeaveLaws) == EWEVORAWeaveResult::Woven;
+}
+
+void UWEVORASpellWeavingComponent::EndStructureWeave()
+{
+	// E release holds a non-empty structure for aiming. A bare flow of mana is not a spell.
+	if (State == EWEVORAWeavingState::Weaving && Structure.IsCastable()) { SetState(EWEVORAWeavingState::ReadyToCast); }
+	else { CancelWeave(); }
+}
+
+void UWEVORASpellWeavingComponent::FireStructure()
+{
+	if (!bCombatInputEnabled || State != EWEVORAWeavingState::ReadyToCast || !Structure.IsCastable()
+		|| GetCooldownRemaining() > 0.0f) { return; }
+	if (bRestrictElements)
+	{
+		for (const EWEVORASpellElement Step : Structure.Steps)
+		{
+			if (!AvailableElements.Contains(Step)) { CancelWeave(); return; }
+		}
+	}
+	const FWEVORAWeaveStructure Cast = Structure;
+	LastCastContext = FWEVORASpellContext();
+	LastCastContext.Element = Cast.Steps.Last();
+	LastCastContext.Gesture = EWEVORAGesture::Thrust;
+	bHasLastCast = true;
+	NextAttackTime = (GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0) + FMath::Max(0.0f, AttackCooldown);
+	// Reset before broadcasting so listeners can safely begin a new weave.
+	CancelWeave();
+	if (bLogEvents) { UE_LOG(LogWEVORA, Log, TEXT("Cast structure: %d weaves, %d strands"), Cast.Steps.Num(), Cast.Strands.Num()); }
+	OnStructureCast.Broadcast(Cast);
+}
+
 void UWEVORASpellWeavingComponent::CycleElement()
 {
 	if (!bCombatInputEnabled) { return; }
 	if (AvailableElements.IsEmpty()) { return; }
 	const int32 CurrentIndex = AvailableElements.IndexOfByKey(Context.Element);
-	Context.Element = AvailableElements[(CurrentIndex + 1) % AvailableElements.Num()];
+	// Structure weaving offers only elements that have a law; the others would be rejected anyway.
+	for (int32 Offset = 1; Offset <= AvailableElements.Num(); ++Offset)
+	{
+		const EWEVORASpellElement Next = AvailableElements[(CurrentIndex + Offset) % AvailableElements.Num()];
+		if (bStructureWeaving && !FWEVORAWeaveStructure::IsWeavable(Next)) { continue; }
+		Context.Element = Next;
+		break;
+	}
 	if (bLogEvents) { UE_LOG(LogWEVORA, Log, TEXT("Spell element: %s"), *UEnum::GetValueAsString(Context.Element)); }
 	OnSpellPresentationChanged.Broadcast(State, Context);
 }
