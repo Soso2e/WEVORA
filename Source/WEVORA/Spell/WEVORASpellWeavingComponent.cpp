@@ -117,7 +117,7 @@ void UWEVORASpellWeavingComponent::ToggleStructureWeaving()
 {
 	CancelWeave();
 	bStructureWeaving = !bStructureWeaving;
-	if (bStructureWeaving && !FWEVORAWeaveStructure::IsWeavable(Context.Element)) { CycleElement(); }
+	if (bStructureWeaving && !FWEVORAWeaveStructure::IsWeavable(Context.Element, WeaveLaws)) { CycleElement(); }
 	if (bLogEvents) { UE_LOG(LogWEVORA, Log, TEXT("Structure weaving: %s"), bStructureWeaving ? TEXT("on") : TEXT("off")); }
 	OnSpellPresentationChanged.Broadcast(State, Context);
 }
@@ -185,7 +185,7 @@ void UWEVORASpellWeavingComponent::CycleElement()
 	for (int32 Offset = 1; Offset <= AvailableElements.Num(); ++Offset)
 	{
 		const EWEVORASpellElement Next = AvailableElements[(CurrentIndex + Offset) % AvailableElements.Num()];
-		if (bStructureWeaving && !FWEVORAWeaveStructure::IsWeavable(Next)) { continue; }
+		if (bStructureWeaving && !FWEVORAWeaveStructure::IsWeavable(Next, WeaveLaws)) { continue; }
 		Context.Element = Next;
 		break;
 	}

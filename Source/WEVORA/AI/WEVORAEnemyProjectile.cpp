@@ -1,5 +1,7 @@
 #include "AI/WEVORAEnemyProjectile.h"
 #include "GameFramework/DamageType.h"
+#include "GameFramework/Character.h"
+#include "Pop/WEVORABalloonComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -49,6 +51,14 @@ void AWEVORAEnemyProjectile::OnHit(UPrimitiveComponent* HitComponent, AActor* Ot
 	UPrimitiveComponent* OtherComponent, FVector NormalImpulse, const FHitResult& Hit)
 {
 	if (OtherActor == GetOwner() || OtherActor == GetInstigator()) { return; }
+	// POP!: with a balloon only the balloon takes damage; a body hit just staggers.
+	if (UWEVORABalloonComponent* Balloon = HasAuthority() && OtherActor ? OtherActor->FindComponentByClass<UWEVORABalloonComponent>() : nullptr)
+	{
+		if (Balloon->IsBalloonHit(Hit)) { Balloon->ApplyBalloonDamage(Damage); }
+		else if (ACharacter* Body = Cast<ACharacter>(OtherActor)) { Body->LaunchCharacter(GetActorForwardVector() * Balloon->BodyStagger, false, false); }
+		Destroy();
+		return;
+	}
 	const APawn* OtherPawn = Cast<APawn>(OtherActor);
 	if (HasAuthority() && OtherPawn && OtherPawn->IsPlayerControlled())
 	{

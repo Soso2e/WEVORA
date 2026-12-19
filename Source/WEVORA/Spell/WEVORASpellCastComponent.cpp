@@ -190,6 +190,7 @@ void UWEVORASpellCastComponent::HandleStructureCast(const FWEVORAWeaveStructure&
 		}
 		// Thinner strands read as thinner bolts; a lone strand keeps the existing size.
 		Launch.Parameters.Radius = FMath::Max(1.0f, Launch.Parameters.Radius * FMath::Clamp(FMath::Sqrt(Strand.Flow), 0.5f, 1.0f));
+		Launch.Parameters.Speed *= Strand.Speed; // Lightning law: a charged strand flies faster.
 		MaxRadius = FMath::Max(MaxRadius, Launch.Parameters.Radius);
 		Launch.Composition = Context;
 		Launches.Add(Launch);

@@ -40,8 +40,12 @@ struct WEVORA_API FWEVORAWeaveStrand
 	/** How many times this lineage has branched. > 0 means the strand is carried by wind. */
 	UPROPERTY(BlueprintReadOnly, Category="Weave")
 	int32 Depth = 0;
+	/** Projectile speed multiplier. Lightning accelerates the strand; branching copies it (speed is not a shared quantity). */
+	UPROPERTY(BlueprintReadOnly, Category="Weave")
+	float Speed = 1.0f;
 
 	bool IsWindborne() const { return Depth > 0; }
+	bool IsCharged() const { return Speed > 1.0f; }
 	/** Heat makes the strand fire, with power = its heat. Wind power = its share of flow. */
 	FWEVORAStrandNature GetNature() const
 	{
@@ -52,6 +56,7 @@ struct WEVORA_API FWEVORAWeaveStrand
 			Nature.PrimaryPower = Heat;
 			Nature.SecondaryPower = IsWindborne() ? Flow : 0.0f;
 		}
+		else if (IsCharged()) { Nature.Primary = EWEVORASpellElement::Lightning; Nature.PrimaryPower = Flow; }
 		else { Nature.PrimaryPower = Flow; }
 		return Nature;
 	}
@@ -74,6 +79,12 @@ struct WEVORA_API FWEVORAWeaveLaws
 	/** Weaves allowed in one spell. 4 winds = 9 strands. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Weave", meta=(ClampMin="1", ClampMax="5"))
 	int32 MaxSteps = 4;
+	/** Lightning law, opt-in so Weaving 01 stays Fire/Wind unless a mode (POP!) enables it: accelerate the cursor strand. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Weave")
+	bool bLightningLaw = false;
+	/** Lightning: speed multiplier added to the cursor strand per weave (1 = twice as fast). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Weave", meta=(ClampMin="0.1", ClampMax="4"))
+	float SpeedPerLightning = 1.0f;
 };
 
 /** A woven spell: strands plus the cursor that marks where weaving continues. */
@@ -95,6 +106,8 @@ struct WEVORA_API FWEVORAWeaveStructure
 	/** Applies one element's law to the cursor strand. Leaves the structure untouched on rejection. */
 	EWEVORAWeaveResult Weave(EWEVORASpellElement Element, const FWEVORAWeaveLaws& Laws);
 	static bool IsWeavable(EWEVORASpellElement Element);
+	/** Same, but Lightning counts when the laws enable it. */
+	static bool IsWeavable(EWEVORASpellElement Element, const FWEVORAWeaveLaws& Laws);
 	/** A spell needs at least one weave; a bare flow of mana has no nature to cast. */
 	bool IsCastable() const { return !Steps.IsEmpty(); }
 	float TotalFlow() const;

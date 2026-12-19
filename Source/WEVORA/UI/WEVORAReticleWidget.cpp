@@ -15,6 +15,7 @@
 #include "Playground/WEVORACombatPlayground.h"
 #include "Playground/WEVORAPlaygroundTarget.h"
 #include "Movement/WEVORAManaComponent.h"
+#include "Pop/WEVORAPopMatch.h"
 
 int32 UWEVORAReticleWidget::DrawEnemyStatus(const FGeometry& Geometry,
 	FSlateWindowElementList& Elements, int32 Layer) const
@@ -285,6 +286,51 @@ void UWEVORAReticleWidget::RecordTrailSample(FVector2D Delta)
 	}
 }
 
+int32 UWEVORAReticleWidget::DrawPopHUD(const FGeometry& Geometry, FSlateWindowElementList& Elements, int32 Layer) const
+{
+	const AWEVORAPopMatch* Match = AWEVORAPopMatch::Find(GetWorld());
+	if (!Match || Match->State == EWEVORAPopState::Idle || !Match->PlayerBalloon || !Match->OpponentBalloon) { return Layer; }
+	const FVector2D Size = Geometry.GetLocalSize();
+	auto Box = [&](FVector2D Position, FVector2D Extent, FLinearColor Tint, int32 Offset)
+	{
+		FSlateDrawElement::MakeBox(Elements, Layer + Offset, Geometry.ToPaintGeometry(Extent, FSlateLayoutTransform(Position)),
+			FCoreStyle::Get().GetBrush("WhiteBrush"), ESlateDrawEffect::None, Tint);
+	};
+	auto Text = [&](FVector2D Position, const FString& Value, int32 FontSize, FLinearColor Tint)
+	{
+		FSlateDrawElement::MakeText(Elements, Layer + 3, Geometry.ToPaintGeometry(FVector2D(640, 60), FSlateLayoutTransform(Position)),
+			Value, FCoreStyle::GetDefaultFontStyle("Bold", FontSize), ESlateDrawEffect::None, Tint);
+	};
+	// Balloon bar: pink while healthy, orange when low (same colours as the balloon itself).
+	auto Bar = [&](FVector2D Position, const UWEVORABalloonComponent& Balloon, bool bRightAligned, const TCHAR* Label)
+	{
+		const float Width = 300.0f, Ratio = Balloon.GetDurabilityRatio();
+		Box(Position, FVector2D(Width, 14), FLinearColor(0.02f, 0.02f, 0.04f, 0.8f), 0);
+		const float Fill = (Width - 4.0f) * Ratio;
+		Box(Position + FVector2D(bRightAligned ? Width - 2.0f - Fill : 2.0f, 2), FVector2D(Fill, 10),
+			FMath::Lerp(FLinearColor(1.0f, 0.55f, 0.1f), FLinearColor(1.0f, 0.4f, 0.75f), Ratio), 1);
+		Text(Position + FVector2D(0, 16), FString::Printf(TEXT("%s  %.0f / %.0f"), Label, Balloon.Durability, Balloon.MaxDurability), 12,
+			FLinearColor::White);
+	};
+	const float Top = 18.0f;
+	Bar(FVector2D(Size.X * 0.5f - 360.0f, Top), *Match->PlayerBalloon,
+		false, Match->PlayerSize == EWEVORABalloonSize::Large ? TEXT("YOU (large balloon)") : TEXT("YOU (small balloon)"));
+	Bar(FVector2D(Size.X * 0.5f + 60.0f, Top), *Match->OpponentBalloon, true, TEXT("RIVAL"));
+	Text(FVector2D(Size.X * 0.5f - 30.0f, Top - 4.0f), FString::Printf(TEXT("POP!\n%02d"), FMath::CeilToInt(Match->TimeRemaining)), 16,
+		FLinearColor(1.0f, 0.75f, 0.3f));
+	if (Match->State != EWEVORAPopState::Running)
+	{
+		const bool bWon = Match->State == EWEVORAPopState::Won;
+		const bool bLost = Match->State == EWEVORAPopState::Lost;
+		Text(FVector2D(Size.X * 0.5f - 150.0f, Size.Y * 0.28f),
+			bWon ? TEXT("POP!  YOU WIN") : bLost ? TEXT("POPPED...  YOU LOSE") : TEXT("DRAW"), 34,
+			bWon ? FLinearColor(0.4f, 1.0f, 0.6f) : bLost ? FLinearColor(1.0f, 0.4f, 0.2f) : FLinearColor::White);
+		Text(FVector2D(Size.X * 0.5f - 150.0f, Size.Y * 0.28f + 54.0f), TEXT("V: rematch with the other balloon size   B: leave POP!"), 14,
+			FLinearColor(0.85f, 0.9f, 1.0f));
+	}
+	return Layer + 4;
+}
+
 int32 UWEVORAReticleWidget::DrawWeaveStructure(const FGeometry& Geometry, FSlateWindowElementList& Elements,
 	int32 Layer, const UWEVORASpellWeavingComponent& Weaving) const
 {
@@ -321,6 +367,7 @@ int32 UWEVORAReticleWidget::DrawWeaveStructure(const FGeometry& Geometry, FSlate
 			const bool bHot = Strand.Heat > 0.0f;
 			const FLinearColor Core = bHot
 				? FMath::Lerp(FLinearColor(1.0f, 0.3f, 0.04f), FLinearColor(1.0f, 0.95f, 0.6f), FMath::Clamp(Strand.Heat, 0.0f, 1.0f))
+				: Strand.IsCharged() ? FLinearColor(0.7f, 0.35f, 1.0f)
 				: Strand.IsWindborne() ? FLinearColor(0.1f, 0.8f, 1.0f) : FLinearColor(0.75f, 0.75f, 0.85f);
 			TArray<FVector2D> Points{Origin, End};
 			// A hot, windborne strand shows its second nature as a cyan sheath around the fire core.
@@ -376,8 +423,8 @@ int32 UWEVORAReticleWidget::NativePaint(const FPaintArgs& Args, const FGeometry&
 	const FSlateRect& CullingRect, FSlateWindowElementList& Elements,
 	int32 LayerId, const FWidgetStyle& Style, bool bParentEnabled) const
 {
-	const int32 Layer = DrawPlaygroundHUD(Geometry, Elements, DrawEnemyStatus(Geometry, Elements,
-		Super::NativePaint(Args, Geometry, CullingRect, Elements, LayerId, Style, bParentEnabled) + 1) + 1) + 1;
+	const int32 Layer = DrawPopHUD(Geometry, Elements, DrawPlaygroundHUD(Geometry, Elements, DrawEnemyStatus(Geometry, Elements,
+		Super::NativePaint(Args, Geometry, CullingRect, Elements, LayerId, Style, bParentEnabled) + 1) + 1) + 1) + 1;
 	const AWEVORACharacter* Pilot = Cast<AWEVORACharacter>(GetOwningPlayerPawn());
 	if (!Pilot || !Pilot->SpellCastComponent || !Pilot->SpellWeavingComponent) { return Layer; }
 	const FVector2D Center = Geometry.GetLocalSize() * 0.5f;

@@ -13,13 +13,22 @@ bool FWEVORAWeaveStructure::IsWeavable(EWEVORASpellElement Element)
 	return Element == EWEVORASpellElement::Fire || Element == EWEVORASpellElement::Wind;
 }
 
+bool FWEVORAWeaveStructure::IsWeavable(EWEVORASpellElement Element, const FWEVORAWeaveLaws& Laws)
+{
+	return IsWeavable(Element) || (Element == EWEVORASpellElement::Lightning && Laws.bLightningLaw);
+}
+
 EWEVORAWeaveResult FWEVORAWeaveStructure::Weave(EWEVORASpellElement Element, const FWEVORAWeaveLaws& Laws)
 {
-	if (!IsWeavable(Element)) { return EWEVORAWeaveResult::UnsupportedElement; }
+	if (!IsWeavable(Element, Laws)) { return EWEVORAWeaveResult::UnsupportedElement; }
 	if (Steps.Num() >= FMath::Max(1, Laws.MaxSteps) || !Strands.IsValidIndex(Cursor)) { return EWEVORAWeaveResult::StepLimit; }
 	if (Element == EWEVORASpellElement::Fire)
 	{
 		Strands[Cursor].Heat += Laws.HeatPerFire;
+	}
+	else if (Element == EWEVORASpellElement::Lightning)
+	{
+		Strands[Cursor].Speed += Laws.SpeedPerLightning;
 	}
 	else
 	{
