@@ -24,6 +24,14 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UUserWidget> SpellReticleWidget;
 
+	/** Debug-only render panel widget toggled via F10. Never alters defaults while closed. */
+	UPROPERTY(Transient)
+	TObjectPtr<UUserWidget> RenderDebugWidget;
+
+	/** Toggles the F10 render debug panel (restores all CVars automatically when closed). */
+	UFUNCTION(Exec, BlueprintCallable, Category="WEVORA|RenderDebug")
+	void ToggleRenderDebugPanel();
+
 	/** Input Mapping Contexts */
 	UPROPERTY(EditAnywhere, Category ="Input|Input Mappings")
 	TArray<UInputMappingContext*> DefaultMappingContexts;
