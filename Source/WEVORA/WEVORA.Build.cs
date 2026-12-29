@@ -24,7 +24,7 @@ public class WEVORA : ModuleRules
 			"SlateCore"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] { });
+		PrivateDependencyModuleNames.AddRange(new string[] { "RHI" });
 
 		PublicIncludePaths.AddRange(new string[] {
 			ModuleDirectory,
